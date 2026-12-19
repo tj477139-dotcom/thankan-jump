@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>തങ്കൻ jump</title>
+<meta name="claude:search" content="തങ്കൻ jump (Thankan Jump) is a Flappy Bird style game in a heavenly night sky. A winged angel character lifts off from a cloud bed between marble pillars and flaps upward with every tap, weaving between star-shaped obstacles that drift in from random heights. A starry sky with a glowing moon and a sea of clouds fills the background, and the game speeds up as the score rises. It opens with a full-screen intro video. Works with keyboard, mouse and touch.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anek+Malayalam:wght@800&family=Press+Start+2P&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#02030c">
+<style>
+:root{--sky:#02030c;--ink:#f3efe0;--font:"Press Start 2P","Courier New",monospace}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;background:var(--sky);color:var(--ink);font-family:var(--font)}
+body{position:fixed;inset:0;width:100%}
+#cv,#vbg{position:fixed;inset:0;width:100%;height:100%;display:block;object-fit:cover}
+#cv{z-index:1}
+#vbg{z-index:4;display:none;filter:blur(26px);transform:scale(1.2)}
+#vid{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:transparent;display:none;z-index:5}
+#skip{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));top:calc(14px + env(safe-area-inset-top,0px));z-index:6;display:none;background:rgba(10,16,48,.75);color:#ffe9a8;border:3px solid #ffd978;box-shadow:0 4px 0 #6b3d00;border-radius:0;min-height:44px;padding:8px 14px;font:11px var(--font);cursor:pointer}
+#sat{position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);visibility:hidden}
+#menu,#over{position:fixed;inset:0;z-index:3;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:env(safe-area-inset-top,0px) 16px env(safe-area-inset-bottom,0px);box-sizing:border-box}
+#menu{pointer-events:none}
+#over{background:rgba(2,4,18,.6)}
+.gold{background:linear-gradient(180deg,#fffbe6 0%,#ffe08a 45%,#f2a93b 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 12px rgba(255,205,100,.35)) drop-shadow(3px 3px 0 #6b3d00)}
+#title{margin:0 0 1.2em;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.5em .7em;font-weight:400;font-size:clamp(30px,7.2vw,64px);line-height:1.3;animation:float 3s steps(4) infinite}
+.ml{font-family:"Anek Malayalam","Manjari","Noto Sans Malayalam","Nirmala UI",Kartika,sans-serif;font-weight:800;font-size:1.3em;line-height:1.25;letter-spacing:0}
+@keyframes float{50%{transform:translateY(-6px)}}
+#tap{font-size:clamp(11px,2.8vw,18px);color:#dfe6ff;animation:blink 1.2s step-end infinite}
+@keyframes blink{50%{opacity:.15}}
+.go{font-size:clamp(24px,6.5vw,52px);line-height:1.4;margin-bottom:.4em}
+.stat{font-size:clamp(11px,3vw,16px);line-height:1.8;margin:.4em 0}
+.btns{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:1.6em}
+.btn{font:clamp(11px,3vw,15px) var(--font);min-height:52px;padding:12px 20px;border-radius:0;border:3px solid #ffd978;box-shadow:0 5px 0 #6b3d00;cursor:pointer;color:#ffe9a8;background:rgba(10,16,48,.75)}
+.btn.main{background:linear-gradient(180deg,#ffe58f,#f2a93b);color:#2a1a00;border-color:#fff3b0}
+.btn:active{transform:translateY(3px);box-shadow:0 2px 0 #6b3d00}
+@media (prefers-reduced-motion:reduce){#title,#tap{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<canvas id="vbg" width="64" height="36"></canvas>
+<video id="vid" playsinline webkit-playsinline preload="auto"></video>
+<button id="skip">Skip intro</button>
+<div id="menu"><h1 id="title" aria-label="തങ്കൻ jump"><span id="titleM" class="gold ml">തങ്കൻ</span><span class="gold">jump</span></h1><div id="tap">Tap to start</div></div>
+<div id="over"><div class="go gold">GAME OVER</div><div class="stat" id="osc"></div><div class="stat" id="obs"></div><div class="btns"><button class="btn main" id="again">Play again</button><button class="btn" id="exit">Exit to menu</button></div></div>
+<div id="sat"></div>
+<script>
+/* ============ DEVELOPER CONFIG – change these, nothing else ============
+   Leave a path empty ("") to use the built-in placeholder.
+   Put your files in the same folder as this HTML file.
+   Images: transparent PNG. Sounds: mp3/ogg/wav. Video: MP4 16:9.         */
+const CONFIG = {
+  // ---- your files ----
+  introVideoPortrait: "",  // optional 9:16 video (e.g. 1080x1920) used on phones held upright
+  introPortraitZoom: 0.62, // upright phones: share of the video width shown (0.3 = tight centre crop, 1 = whole video)
+  introFit: "contain",       // "cover" fills the whole screen (edges may crop); "contain" shows the full video
+  introVideo: "assets/intro.mp4",          // e.g. "intro.mp4" (1920x1080, H.264 + AAC)
+  playerImage: "assets/angel.png",         // e.g. "player.png"
+  obstacleImages: ["assets/star.png"],      // e.g. ["star1.png","star2.png"] (one is picked at random)
+  pillarImage: "",         // e.g. "pillar.png" (heaven pillars standing on the bed)
+  showPillars: true,       // false hides the pillars
+  bedImage: "",            // e.g. "cloudbed.png" (the heavenly cloud bed at the start)
+  moonImage: "",           // e.g. "moon.png"
+  backgroundImage: "",     // optional full-screen sky picture, replaces the drawn sky
+  jumpSound: "assets/heaven_click.mp3",           // every flap / jump
+  pointSound: "",          // passing a star
+  hitSound: "",            // hitting a star or falling
+  gameOverSound: "assets/diskambi.mp3",       // plays just after the hit sound
+  startSound: "",          // first tap that lifts off from the bed
+  // ---- sizes (game units) ----
+  playerSize: 76,          // player height
+  obstacleSize: [60, 88],  // min/max star size
+  bedWidth: 280,           // width of the cloud bed
+  bedHeight: 90,           // height of the cloud bed (used for the placeholder)
+  // ---- feel ----
+  gravity: 0.21,
+  flapPower: 5.3,          // upward kick on every tap; tap as often as you like
+  maxFall: 6.3,
+  startSpeed: 2.1,           // how fast stars come at you
+  maxSpeed: 5,
+  speedGain: 0.03,        // extra speed per star passed
+  starSpacing: 120,        // distance between star groups at the start (shrinks as the score rises)
+  hitboxShrink: 0.3        // 0 = exact box, higher = more forgiving
+};
+/* ===================================================================== */
+
+const cv = document.getElementById('cv'), g = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const vid = $('vid'), skipBtn = $('skip'), vbg = $('vbg'), vbx = vbg.getContext('2d'), menuEl = $('menu'), overEl = $('over'),
+      osc = $('osc'), obsEl = $('obs'), againBtn = $('again'), exitBtn = $('exit'), satEl = $('sat'), titleM = $('titleM');
+const FONT = '"Press Start 2P", "Courier New", monospace';
+let vbgOn = false;
+let cw, ch, dpr, W, H, s;
+
+let skyC = null, bgX = 0, bedC = null;
+var needReset = false;
+let safeTop = 0, rzT = 0;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cw = innerWidth; ch = innerHeight;
+  cv.width = cw * dpr; cv.height = ch * dpr;
+  safeTop = satEl.offsetHeight || 0;
+  s = Math.min(ch / 420, Math.max(cw / 480, ch / 680));
+  W = cw / s; H = ch / s;
+  buildSky(); needReset = true;
+}
+function onResize() { clearTimeout(rzT); rzT = setTimeout(() => { resize(); if (state === 'intro') layoutVideo(); }, 120); }
+addEventListener('resize', onResize); addEventListener('orientationchange', onResize); resize();
+
+function loadImg(src) {
+  if (!src) return null;
+  const i = new Image(); i.src = src; i.onerror = () => { i.broken = true; };
+  return i;
+}
+const ok = i => i && i.complete && !i.broken && i.naturalWidth > 0;
+const playerImg = loadImg(CONFIG.playerImage), bedImg = loadImg(CONFIG.bedImage), pillarImg = loadImg(CONFIG.pillarImage),
+      moonImg = loadImg(CONFIG.moonImage), bgImg = loadImg(CONFIG.backgroundImage),
+      obsImgs = CONFIG.obstacleImages.map(loadImg);
+
+/* ---------- sound ---------- */
+let actx = null;
+function unlockAudio() {
+  try {
+    if (!actx) { actx = new (window.AudioContext || window.webkitAudioContext)(); loadSfx(); }
+    if (actx.state === 'suspended') actx.resume();
+  } catch (e) {}
+}
+function tone(f1, f2, dur, type, vol) {
+  if (!actx) return;
+  const o = actx.createOscillator(), a = actx.createGain(), t = actx.currentTime;
+  o.type = type; o.frequency.setValueAtTime(f1, t);
+  o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  a.gain.setValueAtTime(vol, t); a.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(a); a.connect(actx.destination); o.start(t); o.stop(t + dur);
+}
+const FILES = { jump: 'jumpSound', point: 'pointSound', hit: 'hitSound', over: 'gameOverSound', start: 'startSound' };
+const sfx = {};
+function dataToBuf(u) {
+  const b = atob(u.slice(u.indexOf(',') + 1)), a = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  return a.buffer;
+}
+function loadSfx() {
+  for (const kind in FILES) {
+    const src = CONFIG[FILES[kind]]; if (!src) continue;
+    const dec = ab => { try { actx.decodeAudioData(ab, b => { sfx[kind] = b; }, () => {}); } catch (e) {} };
+    if (src.indexOf('data:') === 0) dec(dataToBuf(src));
+    else fetch(src).then(r => r.arrayBuffer()).then(dec).catch(() => {});
+  }
+}
+function play(kind) {
+  const src = CONFIG[FILES[kind]];
+  if (src) {
+    if (actx && sfx[kind]) { const n = actx.createBufferSource(); n.buffer = sfx[kind]; n.connect(actx.destination); n.start(); return; }
+    try { new Audio(src).play().catch(() => {}); return; } catch (e) {}
+  }
+  if (kind === 'jump') tone(420, 720, 0.12, 'sine', 0.09);
+  else if (kind === 'point') tone(760, 1180, 0.1, 'triangle', 0.08);
+  else if (kind === 'hit') tone(220, 50, 0.4, 'sawtooth', 0.12);
+}
+
+/* ---------- sky ---------- */
+/* ---- noise helpers: the sky, clouds and moon are painted from fractal noise, like a render ---- */
+function hash(x, y) {
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y, P) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const x0 = P ? ((xi % P) + P) % P : xi, x1 = P ? (((xi + 1) % P) + P) % P : xi + 1;
+  const a = hash(x0, yi), b = hash(x1, yi), c = hash(x0, yi + 1), d = hash(x1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm(x, y, P, oct) {
+  let s = 0, a = 0.5, f = 1, n = 0;
+  for (let i = 0; i < oct; i++) { s += a * vnoise(x * f, y * f, P ? P * f : 0); n += a; a *= 0.5; f *= 2; }
+  return s / n;
+}
+function sstep(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+
+/* a cloud layer lit from one direction: density from noise, brightness from how much cloud lies toward the light */
+function cloudCanvas(w, h, o) {
+  const c0 = document.createElement('canvas'); c0.width = w; c0.height = h;
+  const c = c0.getContext('2d'), im = c.createImageData(w, h), d = im.data;
+  const k = o.cells / w, P = o.wrap ? o.cells : 0;
+  const dens = (x, y) => fbm(x * k + o.seed, y * k * o.vs + o.seed * 3, P, 5) + o.bias(x, y);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const d0 = dens(x, y), a = sstep(o.t0, o.t1, d0);
+    if (a <= 0) continue;
+    const dl = dens(x + o.light[0] * o.step, y + o.light[1] * o.step);
+    const lit = Math.max(0, Math.min(1, 0.45 + (d0 - dl) * o.gain)), e = lit * lit, i4 = (y * w + x) * 4;
+    for (let j = 0; j < 3; j++) d[i4 + j] = o.shadow[j] + (o.lit[j] - o.shadow[j]) * e;
+    d[i4 + 3] = a * 255 * o.alpha;
+  }
+  c.putImageData(im, 0, 0); return c0;
+}
+
+const stars = Array.from({ length: 50 }, () => ({
+  x: Math.random(), y: Math.random() * 0.85, r: 0.7 + Math.random() * 1.1, p: Math.random() * 6.28,
+  c: ['#ffffff', '#cfe0ff', '#ffe9c4'][Math.floor(Math.random() * 3)]
+}));
+let moonC = null, farC = null;
+setTimeout(() => { farC = buildFar(); }, 0);
+
+function drawSky(t) {
+  if (ok(bgImg)) {
+    const k = Math.max(cw / bgImg.naturalWidth, ch / bgImg.naturalHeight);
+    const w = bgImg.naturalWidth * k, h = bgImg.naturalHeight * k;
+    g.drawImage(bgImg, (cw - w) / 2, (ch - h) / 2, w, h);
+  } else {
+    if (skyC) g.drawImage(skyC, 0, 0, cw, ch);
+    for (const st of stars) {
+      const a = 0.6 + 0.4 * Math.sin(t / 900 + st.p), x = st.x * cw, y = st.y * ch;
+      g.fillStyle = st.c; g.globalAlpha = a * 0.16; g.beginPath(); g.arc(x, y, st.r * 3, 0, 6.28); g.fill();
+      g.globalAlpha = a; g.beginPath(); g.arc(x, y, st.r * 0.8, 0, 6.28); g.fill();
+    }
+    g.globalAlpha = 1;
+    const ph = (t % 11000) / 11000;
+    if (ph < 0.07) {
+      const u = ph / 0.07, x = cw * (0.9 - 0.6 * u), y = ch * (0.05 + 0.3 * u);
+      const tr = g.createLinearGradient(x, y, x + 90, y - 50);
+      tr.addColorStop(0, 'rgba(255,255,255,' + (1 - u) + ')'); tr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.strokeStyle = tr; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 90, y - 50); g.stroke();
+    }
+  }
+  const mx = cw * 0.82, my = Math.max(70, ch * 0.15), mr = Math.max(28, 34 * s);
+  if (ok(moonImg)) {
+    g.drawImage(moonImg, mx - mr, my - mr * moonImg.naturalHeight / moonImg.naturalWidth, mr * 2, mr * 2 * moonImg.naturalHeight / moonImg.naturalWidth);
+  } else if (!ok(bgImg)) {
+    if (!moonC) buildMoon();
+    g.save(); g.globalCompositeOperation = 'lighter';
+    [[6, '150,170,255', 0.06], [2.4, '255,245,230', 0.1], [1.25, '255,248,238', 0.18]].forEach(h => {
+      const R = mr * h[0], gr = g.createRadialGradient(mx, my, mr * 0.6, mx, my, R);
+      gr.addColorStop(0, 'rgba(' + h[1] + ',' + h[2] + ')'); gr.addColorStop(1, 'rgba(' + h[1] + ',0)');
+      g.fillStyle = gr; g.fillRect(mx - R, my - R, R * 2, R * 2);
+    });
+    g.restore();
+    g.drawImage(moonC, mx - mr, my - mr, mr * 2, mr * 2);
+  }
+  if (!ok(bgImg)) drawFar();
+}
+
+function buildMoon() {
+  const S = 256, c0 = document.createElement('canvas'); c0.width = c0.height = S;
+  const c = c0.getContext('2d'), im = c.createImageData(S, S), d = im.data;
+  let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const cr = Array.from({ length: 28 }, () => {
+    const a = rnd() * 6.28, r = Math.sqrt(rnd()) * 0.85;
+    return [Math.cos(a) * r, Math.sin(a) * r, 0.04 + Math.pow(rnd(), 2) * 0.13];
+  });
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const nx = (x + 0.5 - S / 2) / (S / 2), ny = (y + 0.5 - S / 2) / (S / 2), r = Math.sqrt(nx * nx + ny * ny);
+    if (r > 1.02) continue;
+    const maria = sstep(0.4, 0.7, fbm(nx * 1.3 + 5, ny * 1.3 + 5, 0, 3));
+    let v = 0.9 - 0.17 * maria + (fbm(nx * 7 + 20, ny * 7 + 20, 0, 4) - 0.5) * 0.09;
+    for (const q of cr) {
+      const dd = Math.hypot(nx - q[0], ny - q[1]) / q[2];
+      if (dd < 1.3) v += 0.035 * Math.exp(-Math.pow((dd - 1) / 0.15, 2));
+    }
+    v *= 0.95 + 0.05 * Math.sqrt(Math.max(0, 1 - r * r));
+    const i4 = (y * S + x) * 4;
+    d[i4] = Math.min(255, v * 255); d[i4 + 1] = Math.min(255, v * 251); d[i4 + 2] = Math.min(255, v * 238);
+    d[i4 + 3] = Math.max(0, Math.min(1, (1 - r) * S / 2)) * 255;
+  }
+  c.putImageData(im, 0, 0); moonC = c0;
+}
+
+function buildSky() {
+  skyC = document.createElement('canvas'); skyC.width = cw; skyC.height = ch;
+  const c = skyC.getContext('2d'), M = Math.max(cw, ch);
+  const gr = c.createLinearGradient(0, 0, 0, ch);
+  gr.addColorStop(0, '#02030c'); gr.addColorStop(0.5, '#070d26'); gr.addColorStop(0.8, '#122044'); gr.addColorStop(1, '#2a3a66');
+  c.fillStyle = gr; c.fillRect(0, 0, cw, ch);
+  /* Milky Way: a noisy luminous band with dark dust lanes, painted at low resolution then smoothed up */
+  const lw = Math.ceil(cw / 3), lh = Math.ceil(ch / 3), lc = document.createElement('canvas'); lc.width = lw; lc.height = lh;
+  const lx = lc.getContext('2d'), im = lx.createImageData(lw, lh), d = im.data;
+  const ang = -0.55, ca = Math.cos(ang), sa = Math.sin(ang);
+  for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
+    const X = x * 3 - cw * 0.45, Y = y * 3 - ch * 0.38, u = X * ca + Y * sa, v = -X * sa + Y * ca;
+    const wv = v / (ch * 0.2), band = Math.exp(-wv * wv), core = Math.exp(-Math.pow(u / (M * 0.5), 2));
+    const n = fbm(u / 260 + 40, v / 260 + 40, 0, 5);
+    const dust = Math.max(0, fbm(u / 120 + 90, v / 70 + 90, 0, 4) - 0.5) * 2.2;
+    const I = Math.max(0, band * (0.35 + 0.9 * n) * (0.45 + 0.8 * core) - dust * band * 0.55) * 0.55, i4 = (y * lw + x) * 4;
+    d[i4] = 150 + 90 * core; d[i4 + 1] = 160 + 50 * core; d[i4 + 2] = 215 - 20 * core; d[i4 + 3] = Math.min(255, I * 255);
+  }
+  lx.putImageData(im, 0, 0); c.drawImage(lc, 0, 0, cw, ch);
+  /* stars: mostly faint, a few bright, denser inside the band, with real colour temperatures */
+  const dens = (x, y) => { const X = x - cw * 0.45, Y = y - ch * 0.38, v = -X * sa + Y * ca; return 0.35 + 0.65 * Math.exp(-Math.pow(v / (ch * 0.25), 2)); };
+  const N = Math.round(cw * ch / 900);
+  for (let i = 0; i < N; i++) {
+    const x = Math.random() * cw, y = Math.random() * ch;
+    if (Math.random() > dens(x, y)) continue;
+    const m = Math.pow(Math.random(), 4), r = 0.35 + m * 1.5, a = 0.18 + m * 0.8, q = Math.random();
+    const col = q < 0.25 ? '255,214,170' : q < 0.75 ? '255,255,255' : '190,210,255';
+    if (r > 1.1) {
+      const sg = c.createRadialGradient(x, y, 0, x, y, r * 4);
+      sg.addColorStop(0, 'rgba(' + col + ',' + a * 0.4 + ')'); sg.addColorStop(1, 'rgba(' + col + ',0)');
+      c.fillStyle = sg; c.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+    }
+    c.fillStyle = 'rgba(' + col + ',' + a + ')'; c.beginPath(); c.arc(x, y, r, 0, 6.28); c.fill();
+  }
+  const vg = c.createRadialGradient(cw / 2, ch / 2, M * 0.3, cw / 2, ch / 2, M * 0.8);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)');
+  c.fillStyle = vg; c.fillRect(0, 0, cw, ch);
+}
+
+/* marble column, drawn in whatever space g is currently in */
+function column(x, base, h, w, alpha) {
+  const top = base - h;
+  g.save(); g.globalAlpha = alpha;
+  const gr = g.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+  gr.addColorStop(0, '#9fa8d8'); gr.addColorStop(0.35, '#f4f1ff'); gr.addColorStop(0.7, '#cfd2ee'); gr.addColorStop(1, '#7d86b8');
+  g.fillStyle = gr;
+  g.fillRect(x - w / 2, top, w, h);
+  g.fillRect(x - w * 0.62, top - h * 0.035, w * 1.24, h * 0.035);
+  g.fillRect(x - w * 0.7, top - h * 0.06, w * 1.4, h * 0.025);
+  g.fillRect(x - w * 0.62, base - h * 0.04, w * 1.24, h * 0.04);
+  g.fillStyle = 'rgba(70,80,140,.28)';
+  for (let i = 1; i < 5; i++) g.fillRect(x - w / 2 + w * i / 5 - 0.6, top, 1.2, h);
+  g.restore();
+}
+
+/* two moonlit cloud-sea layers, painted once (640x170) and tiled sideways */
+function buildFar() {
+  const base = { cells: 5, vs: 1.9, step: 5, gain: 5, wrap: true, light: [0.35, -1], t0: 0.5, t1: 0.7 };
+  return [
+    cloudCanvas(640, 170, Object.assign({}, base, { seed: 3, shadow: [26, 36, 74], lit: [150, 170, 215], alpha: 0.9, bias: (x, y) => y / 170 * 1.25 - 0.5 })),
+    cloudCanvas(640, 170, Object.assign({}, base, { seed: 9, cells: 7, shadow: [14, 20, 48], lit: [190, 205, 240], alpha: 1, bias: (x, y) => y / 170 * 1.3 - 0.5 }))
+  ];
+}
+function drawFar() {
+  if (!farC) return;
+  const DW = 1024, DH = 272;
+  const lay = (img, y, a, sp) => {
+    g.globalAlpha = a; const off = -(bgX * sp) % DW;
+    for (let x = off - DW; x < cw + DW; x += DW) g.drawImage(img, x, y, DW, DH);
+    g.globalAlpha = 1;
+  };
+  lay(farC[0], ch - 280, 0.8, 0.3);
+  const sp = 320, ph = bgX * 0.5, hh = Math.min(ch * 0.45, 330);
+  for (let m = Math.floor(ph / sp) - 1, x = m * sp - ph; x < cw + sp; m++, x = m * sp - ph) {
+    column(x, ch + 20, hh * (0.8 + 0.1 * (((m % 3) + 3) % 3)) + 20, 20, 0.2);
+  }
+  lay(farC[1], ch - 210, 1, 0.7);
+}
+
+/* ---------- state ---------- */
+let state = 'menu', score = 0, best = 0, speed = 3, frame = 0, overAt = 0, introT = 0, dist = 0, nextGap = 0, lastCy = 0, prevGaps = null;
+let p, obs, bedX;
+
+
+function bedDims() {
+  if (ok(bedImg)) { const w = CONFIG.bedWidth; return { w, h: w * bedImg.naturalHeight / bedImg.naturalWidth }; }
+  return { w: CONFIG.bedWidth, h: CONFIG.bedHeight };
+}
+function playerW() {
+  const z = CONFIG.playerSize;
+  return ok(playerImg) ? z * playerImg.naturalWidth / playerImg.naturalHeight : z * 1.1;
+}
+function reset() {
+  const z = CONFIG.playerSize, b = bedDims();
+  p = { x: Math.min(W * 0.28, 110), y: H - b.h - z * 0.85, vy: 0, size: z, w: playerW() };
+  obs = []; score = 0; speed = CONFIG.startSpeed; frame = 0; dist = 0; nextGap = 0; bedX = -20; lastCy = H * 0.6; prevGaps = null;
+}
+reset();
+
+function flap() { p.vy = -CONFIG.flapPower; play('jump'); }
+
+/* Stars arrive as small random groups at random heights. Nothing is stacked: every gap between stars in a group is
+   at least G tall (2.6x the player's hit height at the start, tightening to 2x), and each group is guaranteed to
+   line up with a gap in the previous group, so there is always a clear path through. */
+function spawnWave() {
+  const sh = CONFIG.hitboxShrink, ph = p.size * (1 - sh);
+  const G = ph * Math.max(2.0, 2.6 - score * 0.012);
+  const grow = 1 + Math.min(0.3, score * 0.006);
+  const imgs = obsImgs.filter(ok);
+  const mk = () => {
+    const im = imgs.length ? imgs[Math.floor(Math.random() * imgs.length)] : null;
+    const h = (CONFIG.obstacleSize[0] + Math.random() * (CONFIG.obstacleSize[1] - CONFIG.obstacleSize[0])) * grow;
+    return { im, h, w: im ? h * im.naturalWidth / im.naturalHeight : h };
+  };
+  const hit = st => [st.y + st.h * sh / 2, st.y + st.h * (1 - sh / 2)];
+  const sorted = list => list.map(hit).sort((a, b) => a[0] - b[0]);
+  const gapsOf = list => {
+    const out = []; let cur = 0;
+    for (const h of sorted(list)) { if (h[0] - cur >= G) out.push([cur, h[0]]); cur = Math.max(cur, h[1]); }
+    if (H - cur >= G) out.push([cur, H]);
+    return out;
+  };
+  const spaced = list => { const iv = sorted(list); for (let i = 1; i < iv.length; i++) if (iv[i][0] - iv[i - 1][1] < G) return false; return true; };
+  const linked = gaps => !prevGaps || gaps.some(a => prevGaps.some(b => Math.min(a[1], b[1]) - Math.max(a[0], b[0]) >= ph * 1.1));
+  const kmax = Math.max(1, Math.min(3, Math.floor(H / (G + ph))));
+  const k = Math.max(1, kmax - (Math.random() < 0.4 ? 1 : 0));
+  let group = null;
+  for (let t = 0; t < 60 && !group; t++) {
+    const c = [];
+    for (let i = 0; i < k; i++) { const st = mk(); st.y = Math.random() * (H - st.h); c.push(st); }
+    if (spaced(c) && linked(gapsOf(c))) group = c;
+  }
+  if (!group) {
+    const st = mk(), pg = prevGaps && prevGaps.length ? prevGaps[Math.floor(Math.random() * prevGaps.length)] : [0, H];
+    st.y = Math.random() < 0.5 ? pg[0] - st.h * (1 - sh / 2) : pg[1] - st.h * sh / 2;
+    group = [st];
+  }
+  prevGaps = gapsOf(group);
+  group.forEach((st, i) => obs.push({
+    img: st.im, w: st.w, h: st.h, x: W + 50 + Math.random() * 70, y0: st.y, y: st.y, a: score > 20 ? Math.random() * 16 : 0,
+    ph: Math.random() * 6.28, rot: Math.random() * 6.28, passed: i > 0
+  }));
+}
+
+/* intro video layout: landscape = whole video over a blurred copy; upright phones = zoomed on the centre
+   (introPortraitZoom of the width), the blurred copy fills above and below */
+function layoutVideo() {
+  const portrait = ch > cw * 1.1, tall = portrait && CONFIG.introVideoPortrait;
+  const vr = vid.videoWidth ? vid.videoWidth / vid.videoHeight : 16 / 9;
+  let mode = tall ? 'cover' : portrait ? 'zoom' : CONFIG.introFit;
+  if (mode === 'zoom') {
+    const vw = cw / CONFIG.introPortraitZoom, vh = vw / vr, mk = 'linear-gradient(transparent,#000 10%,#000 90%,transparent)';
+    if (vh >= ch) mode = 'cover';
+    else vid.style.cssText = 'display:block;inset:auto;left:50%;top:50%;width:' + vw + 'px;height:' + vh + 'px;transform:translate(-50%,-50%);object-fit:fill;-webkit-mask-image:' + mk + ';mask-image:' + mk;
+  }
+  if (mode !== 'zoom') vid.style.cssText = 'display:block;object-fit:' + mode;
+  vbgOn = mode === 'contain' || mode === 'zoom'; vbg.style.display = vbgOn ? 'block' : 'none';
+}
+
+function startIntro() {
+  unlockAudio();
+  state = 'intro';
+  if (!CONFIG.introVideo) { endIntro(); return; }
+  state = 'intro'; skipBtn.style.display = 'block';
+  try {
+    const el = document.documentElement, fs = el.requestFullscreen || el.webkitRequestFullscreen;
+    const r = fs && fs.call(el); if (r && r.catch) r.catch(() => {});
+  } catch (e) {}
+  const tall = ch > cw * 1.1 && CONFIG.introVideoPortrait;
+  vid.src = tall || CONFIG.introVideo; vid.muted = false; layoutVideo();
+  vid.onloadedmetadata = layoutVideo;
+  vid.onended = endIntro; vid.onerror = endIntro;
+  const pr = vid.play();
+  if (pr && pr.catch) pr.catch(() => { vid.muted = true; const p2 = vid.play(); if (p2 && p2.catch) p2.catch(endIntro); });
+}
+function endIntro() {
+  if (state !== 'intro') return;
+  vid.pause(); vid.style.display = 'none'; skipBtn.style.display = 'none'; vbg.style.display = 'none'; vbgOn = false;
+  reset(); state = 'ready';
+}
+function input(e) {
+  if (e && e.target && e.target.closest && e.target.closest('#over')) return;   // the buttons handle themselves
+  if (e && e.target === skipBtn) { if (state === 'intro') endIntro(); return; }
+  unlockAudio();
+  if (state === 'menu') startIntro();
+  else if (state === 'ready') { state = 'play'; play('start'); flap(); }
+  else if (state === 'play') flap();
+  else if (state === 'over' && !e && performance.now() - overAt > 500) restart();   // Space key
+}
+function restart() { overEl.style.display = 'none'; reset(); state = 'ready'; }
+function toMenu() { overEl.style.display = 'none'; best = 0; reset(); state = 'menu'; }   // session best resets here
+againBtn.addEventListener('click', restart);
+exitBtn.addEventListener('click', toMenu);
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('pointerdown', input);
+addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (!e.repeat) input(); }
+});
+
+function die() {
+  if (state !== 'play') return;
+  state = 'over'; overAt = performance.now();
+  if (CONFIG.hitSound || !CONFIG.gameOverSound) play('hit');
+  if (CONFIG.gameOverSound) setTimeout(() => play('over'), CONFIG.hitSound ? 350 : 0);
+  const nb = score > best; if (nb) best = score;
+  osc.textContent = 'Score: ' + score;
+  obsEl.textContent = 'Session best: ' + best + (nb ? ' NEW!' : '');
+  setTimeout(() => { if (state === 'over') overEl.style.display = 'flex'; }, 450);
+}
+
+function update(k) {
+  p.vy = Math.min(p.vy + CONFIG.gravity * k, CONFIG.maxFall);
+  p.y += p.vy * k;
+  if (p.y < 0) { p.y = 0; p.vy = 0; }
+  if (p.y + p.size > H) { die(); return; }
+  speed = Math.min(CONFIG.maxSpeed, CONFIG.startSpeed + score * CONFIG.speedGain);
+  frame += k; bedX -= speed * k; dist += speed * k; bgX += speed * k * 0.3;
+  if (dist >= nextGap) {
+    dist = 0; spawnWave();
+    nextGap = Math.max(CONFIG.starSpacing * 0.7, CONFIG.starSpacing - score * 0.6) + Math.random() * Math.max(40, 80 - score * 0.5);
+  }
+  const sh = CONFIG.hitboxShrink;
+  const ax = p.x + p.w * sh / 2, ay = p.y + p.size * sh / 2, aw = p.w * (1 - sh), ah = p.size * (1 - sh);
+  for (const o of obs) {
+    o.x -= speed * k; o.rot += 0.012 * k;
+    o.y = o.y0 + Math.sin(frame / 30 + o.ph) * o.a;
+    if (!o.passed && o.x + o.w < p.x) { o.passed = true; score++; play('point'); }
+    const bx = o.x + o.w * sh / 2, by = o.y + o.h * sh / 2, bw = o.w * (1 - sh), bh = o.h * (1 - sh);
+    if (ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by) { die(); return; }
+  }
+  obs = obs.filter(o => o.x + o.w > -30);
+}
+
+/* ---------- drawing ---------- */
+/* the cloud bed: a lit cumulus mound rendered once from the same noise clouds, with a golden glow underneath */
+function buildBed() {
+  const b = bedDims(), pad = 40, sc = 1.5, w = Math.round((b.w + pad * 2) * sc), h = Math.round((b.h + pad) * sc);
+  const cx = w / 2, top = pad * sc, bh = b.h * sc;
+  bedC = cloudCanvas(w, h, {
+    cells: 6, vs: 1.1, seed: 21, wrap: false, step: 5, gain: 5, t0: 0.55, t1: 0.7, light: [0.3, -1],
+    shadow: [86, 95, 150], lit: [236, 236, 244], alpha: 1,
+    bias: (x, y) => {
+      const ex = (x - cx) / (cx - pad * sc * 0.4), ys = top + ex * ex * bh * 0.5;
+      return (y - ys) / bh * 1.4 + 0.1 - Math.pow(Math.abs(ex), 3) * 0.6;
+    }
+  });
+  const c = bedC.getContext('2d'); c.globalCompositeOperation = 'destination-over';
+  c.save(); c.translate(cx, h * 0.85); c.scale(1.6, 1);
+  const gl = c.createRadialGradient(0, 0, 0, 0, 0, h * 0.8);
+  gl.addColorStop(0, 'rgba(255,214,150,.16)'); gl.addColorStop(1, 'rgba(255,214,150,0)');
+  c.fillStyle = gl; c.fillRect(-h, -h, h * 2, h * 2); c.restore();
+}
+function drawBed() {
+  const b = bedDims();
+  if (bedX + b.w < -20) return;
+  if (ok(bedImg)) { g.drawImage(bedImg, bedX, H - b.h, b.w, b.h); return; }
+  if (!bedC) buildBed();
+  g.drawImage(bedC, bedX - 40, H - b.h - 40, b.w + 80, b.h + 40);
+}
+function drawPillars() {
+  if (!CONFIG.showPillars) return;
+  const b = bedDims(), base = H - b.h * 0.5;
+  if (bedX + b.w < -40) return;
+  [[78, 150, 18, 0.7], [b.w - 78, 150, 18, 0.7], [40, 210, 26, 1], [b.w - 40, 210, 26, 1]].forEach(q => {
+    const x = bedX + q[0];
+    if (ok(pillarImg)) {
+      const w = q[1] * pillarImg.naturalWidth / pillarImg.naturalHeight;
+      g.globalAlpha = q[3]; g.drawImage(pillarImg, x - w / 2, base - q[1], w, q[1]); g.globalAlpha = 1;
+    } else column(x, base, q[1], q[2], q[3]);
+  });
+}
+function drawPlayer() {
+  const z = p.size, cx = p.x + p.w / 2, cy = p.y + z / 2;
+  g.save(); g.translate(cx, cy);
+  if (state === 'play' || state === 'over') g.rotate(Math.max(-0.4, Math.min(0.6, p.vy * 0.07)));
+  if (ok(playerImg)) { g.drawImage(playerImg, -p.w / 2, -z / 2, p.w, z); g.restore(); return; }
+  g.fillStyle = '#c94a63';
+  g.beginPath(); g.arc(0, -z * 0.08, z * 0.46, Math.PI, 0); g.closePath(); g.fill();
+  g.strokeStyle = '#e9c46a'; g.lineWidth = 3; g.beginPath();
+  g.moveTo(0, -z * 0.08); g.lineTo(0, z * 0.2); g.stroke();
+  g.fillStyle = '#f4f6ff';
+  [[-.3, .22, .18], [0, .14, .24], [.3, .22, .18], [0, .3, .2]].forEach(c => {
+    g.beginPath(); g.arc(c[0] * z, c[1] * z, c[2] * z, 0, 6.28); g.fill();
+  });
+  g.fillStyle = '#1b2250';
+  g.beginPath(); g.arc(-z * 0.1, z * 0.2, 3, 0, 6.28); g.arc(z * 0.12, z * 0.2, 3, 0, 6.28); g.fill();
+  g.restore();
+}
+function drawObs(o) {
+  if (o.img) { g.drawImage(o.img, o.x, o.y, o.w, o.h); return; }
+  g.save(); g.translate(o.x + o.w / 2, o.y + o.h / 2); g.rotate(o.rot);
+  g.shadowColor = 'rgba(255,220,90,.9)'; g.shadowBlur = 14; g.fillStyle = '#ffd95a';
+  const R = o.h / 2; g.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? R * 0.45 : R, a = -Math.PI / 2 + i * Math.PI / 5;
+    g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  g.closePath(); g.fill(); g.restore();
+}
+function text(str, y, size, color) {
+  g.fillStyle = color || '#f3efe0'; g.textAlign = 'center';
+  g.font = size + 'px ' + FONT;
+  const tw = g.measureText(str).width, mw = cw - 32;
+  if (tw > mw) g.font = Math.floor(size * mw / tw) + 'px ' + FONT;
+  g.fillText(str, cw / 2, y);
+}
+
+/* ---- menu: the angel and the stars drift around at random ---- */
+const floaters = [];
+function initFloaters() {
+  floaters.length = 0;
+  const n = cw < 600 ? 7 : 11;
+  for (let i = 0; i < n; i++) {
+    floaters.push({ angel: i % 4 === 0, d: 0.5 + Math.random() * 0.5, x: Math.random() * cw, y: Math.random() * ch,
+      vx: 0, vy: 0, tx: 0, ty: 0, t: 0, face: 1, r: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.025, ph: Math.random() * 6.28 });
+  }
+}
+function drawFloaters(k, t) {
+  for (const f of floaters) {
+    const img = f.angel ? playerImg : obsImgs[0];
+    if (!ok(img)) continue;
+    f.t -= k;
+    if (f.t <= 0) {
+      f.t = 100 + Math.random() * 220;
+      const a = Math.random() * 6.28, sp = (0.4 + Math.random() * 1.1) * f.d;
+      f.tx = Math.cos(a) * sp; f.ty = Math.sin(a) * sp * 0.8;
+    }
+    f.vx += (f.tx - f.vx) * 0.02 * k; f.vy += (f.ty - f.vy) * 0.02 * k;
+    f.x += f.vx * k; f.y += f.vy * k; f.r += f.vr * k;
+    if (f.vx > 0.15) f.face = 1; else if (f.vx < -0.15) f.face = -1;
+    const h = 40 + Math.min(cw, ch) * 0.14 * f.d, w = h * img.naturalWidth / img.naturalHeight, m = h;
+    if (f.x < -m) f.x = cw + m; else if (f.x > cw + m) f.x = -m;
+    if (f.y < -m) f.y = ch + m; else if (f.y > ch + m) f.y = -m;
+    g.save(); g.globalAlpha = 0.5 + 0.5 * f.d;
+    g.translate(f.x, f.y + Math.sin(t / 700 + f.ph) * 6);
+    if (f.angel) { g.rotate(Math.sin(t / 900 + f.ph) * 0.25); g.scale(f.face, 1); } else g.rotate(f.r);
+    g.drawImage(img, -w / 2, -h / 2, w, h); g.restore();
+  }
+}
+
+let last = performance.now();
+function loop(t) {
+  const k = Math.min(3, (t - last) / 16.67); last = t;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (needReset) { needReset = false; initFloaters(); if (state === 'menu' || state === 'ready') reset(); else if (state === 'play') p.y = Math.min(p.y, H - p.size - 1); }
+  const wm = state === 'menu' ? 'flex' : 'none';
+  if (menuEl.style.display !== wm) menuEl.style.display = wm;
+  if (vbgOn && vid.readyState >= 2) { try { vbx.drawImage(vid, 0, 0, 64, 36); } catch (e) {} }
+  if (state !== 'play') bgX += 0.2 * k;
+  drawSky(t);
+  if (state === 'menu') drawFloaters(k, t);
+  if (state === 'play') update(k);
+  if (state === 'ready') p.y = H - bedDims().h - p.size * 0.85 + Math.sin(t / 400) * 3;
+
+  if (state !== 'intro' && state !== 'menu') {
+    g.save(); g.scale(s, s);
+    drawPillars(); drawBed(); obs.forEach(drawObs); drawPlayer();
+    g.restore();
+  }
+  const fs = Math.max(16, 22 * s);
+  if (state === 'ready') {
+    const ts = Math.min(20, Math.max(11, 8 * s));
+    text('Tap to lift off', ch * 0.3, ts * 1.2);
+    text('Keep tapping to stay up', ch * 0.3 + ts * 2.2, ts, '#c9cfee');
+  } else if (state === 'play' || state === 'over') {
+    const hs = Math.min(18, Math.max(11, 7 * s)), hy = safeTop + 14 + hs, ht = 'Score ' + score + '  Best ' + best;
+    g.textAlign = 'right'; g.font = hs + 'px ' + FONT;
+    g.fillStyle = 'rgba(0,0,0,.6)'; g.fillText(ht, cw - 14, hy + 2);
+    g.fillStyle = '#ffe9a8'; g.fillText(ht, cw - 16, hy);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+document.fonts.load('16px "Press Start 2P"');
+</script>
+</body>
+</html>
