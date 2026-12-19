@@ -91,6 +91,7 @@ const vid = $('vid'), skipBtn = $('skip'), vbg = $('vbg'), vbx = vbg.getContext(
       osc = $('osc'), obsEl = $('obs'), againBtn = $('again'), exitBtn = $('exit'), satEl = $('sat'), titleM = $('titleM');
 const FONT = '"Press Start 2P", "Courier New", monospace';
 let vbgOn = false;
+if (CONFIG.introVideo) { vid.preload = 'auto'; vid.src = CONFIG.introVideo; vid.setAttribute('data-src', CONFIG.introVideo); }   // load the intro early so it starts instantly
 let cw, ch, dpr, W, H, s;
 
 let skyC = null, bgX = 0, bedC = null;
@@ -437,7 +438,10 @@ function startIntro() {
     const r = fs && fs.call(el); if (r && r.catch) r.catch(() => {});
   } catch (e) {}
   const tall = ch > cw * 1.1 && CONFIG.introVideoPortrait;
-  vid.src = tall || CONFIG.introVideo; vid.muted = false; layoutVideo();
+  const src = tall || CONFIG.introVideo;
+  if (vid.getAttribute('data-src') !== src) { vid.src = src; vid.setAttribute('data-src', src); }
+  try { vid.currentTime = 0; } catch (e) {}
+  vid.muted = false; layoutVideo();
   vid.onloadedmetadata = layoutVideo;
   vid.onended = endIntro; vid.onerror = endIntro;
   const pr = vid.play();
@@ -452,7 +456,7 @@ function input(e) {
   if (e && e.target && e.target.closest && e.target.closest('#over')) return;   // the buttons handle themselves
   if (e && e.target === skipBtn) { if (state === 'intro') endIntro(); return; }
   unlockAudio();
-  if (state === 'menu') startIntro();
+  if (state === 'menu') { if (!e) startIntro(); }   // taps start it from the click handler below
   else if (state === 'ready') { state = 'play'; play('start'); flap(); }
   else if (state === 'play') flap();
   else if (state === 'over' && !e && performance.now() - overAt > 500) restart();   // Space key
@@ -462,6 +466,13 @@ function toMenu() { overEl.style.display = 'none'; best = 0; reset(); state = 'm
 againBtn.addEventListener('click', restart);
 exitBtn.addEventListener('click', toMenu);
 addEventListener('contextmenu', e => e.preventDefault());
+/* Mobile browsers only allow sound and full screen from a "click" (or key press), not from the touch-down event,
+   so the menu tap is handled here. A later tap also unmutes the intro if a browser still started it silent. */
+addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('#over')) return;
+  if (state === 'menu') startIntro();
+  else if (state === 'intro' && vid.muted && e.target !== skipBtn) { vid.muted = false; const r = vid.play(); if (r && r.catch) r.catch(() => {}); }
+});
 addEventListener('pointerdown', input);
 addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { e.preventDefault(); if (!e.repeat) input(); }
